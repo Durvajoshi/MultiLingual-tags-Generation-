@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Professional AI Content Localizer</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 40px; background-color: #f9f9f9; max-width: 800px; margin: auto; }
+    .container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+    h2 { color: #333; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+    label { font-weight: bold; display: block; margin-top: 15px; }
+    
+    textarea, select, button { width: 100%; margin: 8px 0; padding: 12px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    
+    /* Character Counter Style */
+    .char-counter { text-align: right; font-size: 12px; color: #666; margin-top: -5px; }
+    .limit-exceeded { color: #d9534f; font-weight: bold; }
+
+    button { background-color: #007bff; color: white; border: none; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.3s; }
+    button:hover { background-color: #0056b3; }
+    button:disabled { background-color: #ccc; cursor: not-allowed; }
+
+    .result-section { margin-top: 25px; display: none; }
+    .field-box { background: #f4f4f4; padding: 15px; border-left: 5px solid #007bff; margin-bottom: 10px; }
+    .label-tag { font-size: 11px; color: #666; text-transform: uppercase; letter-spacing: 1px; font-weight: bold; }
+    .tag-pill { display: inline-block; background: #e0e0e0; padding: 4px 10px; border-radius: 15px; margin: 4px; font-size: 13px; border: 1px solid #ccc; }
+    
+    .error-msg { color: #d9534f; background: #fbeee0; padding: 10px; border-radius: 4px; display: none; margin: 10px 0; border: 1px solid #d9534f; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <h2>AI Content Localizer</h2>
+  
+  <label for="content">English Content (Mandatory)</label>
+  <textarea id="content" rows="6" placeholder="Paste your English text here..." oninput="updateCounter()"></textarea>
+  <div id="counter" class="char-counter">0 / 2000 characters</div>
+
+  <label for="language">Output Language</label>
+  <select id="language">
+    <option value="English">English</option>
+    <option value="Hindi">Hindi</option>
+    <option value="Gujarati">Gujarati</option>
+  </select>
+
+  <div id="errorBox" class="error-msg"></div>
+
+  <button id="genBtn" onclick="generate()">Generate Content</button>
+
+  <div id="loading" style="display:none; text-align: center; margin: 10px; color: #666;">
+    ✨ Localizing and generating SEO metadata...
+  </div>
+
+  <div id="resultSection" class="result-section">
+    <div class="field-box">
+      <div class="label-tag">Professional Title</div>
+      <div id="resTitle" style="font-size: 1.2em; font-weight: bold; margin-top: 5px;"></div>
+    </div>
+
+    <div class="field-box">
+      <div class="label-tag">URL Slug (Phonetic)</div>
+      <div id="resSlug" style="font-family: 'Courier New', monospace; color: #d63384; font-weight: bold;"></div>
+    </div>
+
+    <div class="field-box">
+      <div class="label-tag">Localized Content</div>
+      <div id="resContent" style="white-space: pre-wrap; margin-top: 5px;"></div>
+    </div>
+
+    <div class="field-box">
+      <div class="label-tag">Relevant Tags</div>
+      <div id="resTags" style="margin-top: 5px;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const MAX_CHARS = 200;
+
+function updateCounter() {
+  const content = document.getElementById("content").value;
+  const counter = document.getElementById("counter");
+  const len = content.length;
+  
+  counter.textContent = `${len} / ${MAX_CHARS} characters`;
+  
+  if (len > MAX_CHARS) {
+    counter.classList.add("limit-exceeded");
+  } else {
+    counter.classList.remove("limit-exceeded");
+  }
+}
+
+async function generate() {
+  const content = document.getElementById("content").value.trim();
+  const language = document.getElementById("language").value;
+  const btn = document.getElementById("genBtn");
+  const loader = document.getElementById("loading");
+  const resultSection = document.getElementById("resultSection");
+  const errorBox = document.getElementById("errorBox");
+
+  // Reset UI
+  errorBox.style.display = "none";
+  resultSection.style.display = "none";
+
+  // 1. Requirement: Empty Check
+  if (!content) {
+    showError("Please provide content in english");
+    return;
+  }
+
+  // 2. Requirement: Content too long check (Frontend)
+  if (content.length > MAX_CHARS) {
+    showError("content too long");
+    return;
+  }
+
+  btn.disabled = true;
+  loader.style.display = "block";
+
+  try {
+    const res = await fetch("http://localhost:5000/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ content, language })
+    });
+
+    const data = await res.json();
+
+    // 3. Requirement: AI-detected Language Check (Backend Error)
+    if (!res.ok) {
+      showError(data.error || "An error occurred");
+      return;
+    }
+
+    // Display localized results
+    document.getElementById("resTitle").textContent = data.title;
+    document.getElementById("resSlug").textContent = data.slug;
+    document.getElementById("resContent").textContent = data.content;
+    
+    const tagsContainer = document.getElementById("resTags");
+    tagsContainer.innerHTML = "";
+    data.tags.forEach(tag => {
+      const span = document.createElement("span");
+      span.className = "tag-pill";
+      span.textContent = tag;
+      tagsContainer.appendChild(span);
+    });
+
+    resultSection.style.display = "block";
+  } catch (err) {
+    showError("Could not connect to the server.");
+  } finally {
+    btn.disabled = false;
+    loader.style.display = "none";
+  }
+}
+
+function showError(msg) {
+  const errorBox = document.getElementById("errorBox");
+  errorBox.textContent = msg;
+  errorBox.style.display = "block";
+  // Scroll to error
+  errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+</script>
+
+</body>
+</html>
